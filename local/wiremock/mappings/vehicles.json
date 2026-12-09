@@ -8,6 +8,26 @@
         "headers": { "Content-Type": "application/json" },
         "jsonBody": { "content": [], "page": 0, "size": 1, "total": 0 }
       }
+    },
+    {
+      "name": "Detalle de un vehiculo (crear orden manual, HU-03): cualquier UUID existe",
+      "request": { "method": "GET", "urlPathPattern": "/vehicles/[0-9a-fA-F-]{36}" },
+      "response": {
+        "status": 200,
+        "headers": { "Content-Type": "application/json" },
+        "jsonBody": {
+          "id": "{{request.pathSegments.[1]}}",
+          "status": "ACTIVE",
+          "vehicleType": "CAMIONETA",
+          "odometerKm": 42000
+        },
+        "transformers": ["response-template"]
+      }
+    },
+    {
+      "name": "Cambio de estado del vehiculo (bloqueo al crear la orden)",
+      "request": { "method": "PUT", "urlPathPattern": "/vehicles/[0-9a-fA-F-]{36}/status" },
+      "response": { "status": 204 }
     }
   ]
 }

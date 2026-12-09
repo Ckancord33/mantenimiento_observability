@@ -4,6 +4,7 @@
 #
 # - Microservicio de Mantenimiento (desde ../grupo_03_mantenimiento) con PostgreSQL local.
 # - Mock de MS Vehiculos (WireMock) para ver el componente "vehicles" UP y poder apagarlo.
+# - LocalStack: topic SNS FIFO + cola SQS FIFO (igual que con MS Vehiculos) para ver los eventos.
 # - Loki + Alloy (el mismo stack de ec2/) recolectando los logs de los contenedores.
 # - Prometheus y Grafana leyendo todo por la red interna de Docker.
 #
@@ -27,14 +28,22 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/fleetops_maintenance
       SPRING_DATASOURCE_USERNAME: fleetops
       SPRING_DATASOURCE_PASSWORD: fleetops
-      AWS_SNS_ENABLED: "false"
+      # Eventos (HU-08) hacia LocalStack, no hacia AWS real. SQS sigue apagado (no hay cola de incidentes).
+      AWS_SNS_ENABLED: "true"
       AWS_SQS_ENABLED: "false"
+      AWS_REGION: us-east-2
+      AWS_SNS_TOPIC_ARN: arn:aws:sns:us-east-2:000000000000:fleetops-maintenance-events.fifo
+      SPRING_CLOUD_AWS_ENDPOINT: http://localstack:4566
+      SPRING_CLOUD_AWS_CREDENTIALS_ACCESS_KEY: test
+      SPRING_CLOUD_AWS_CREDENTIALS_SECRET_KEY: test
       VEHICLES_SERVICE_URL: http://vehicles-mock:8080
     depends_on:
       postgres:
         condition: service_healthy
       vehicles-mock:
         condition: service_started
+      localstack:
+        condition: service_healthy
 
   postgres:
     image: postgres:16-alpine
@@ -49,6 +58,20 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  # Emula SNS y SQS. El script de init crea el topic FIFO y la cola que lo escucha.
+  localstack:
+    image: localstack/localstack:4.4
+    environment:
+      SERVICES: sns,sqs
+      AWS_DEFAULT_REGION: us-east-2
+    volumes:
+      - ./local/localstack/init-aws.sh:/etc/localstack/init/ready.d/init-aws.sh:ro
+    healthcheck:
+      test: ["CMD", "bash", "-c", "awslocal sqs get-queue-url --queue-name vehicles-maintenance.fifo --region us-east-2"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
 
   # Simula GET /vehicles de MS Vehiculos. Apagalo para ver "vehicles" en DOWN.
   vehicles-mock:
