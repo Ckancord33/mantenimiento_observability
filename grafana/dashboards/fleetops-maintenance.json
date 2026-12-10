@@ -319,7 +319,7 @@
       "id": 24,
       "type": "timeseries",
       "title": "Mensajes entre servicios por minuto",
-      "description": "← entra a Mantenimiento · → sale de Mantenimiento · ✗ fallo con reintento del outbox.",
+      "description": "← entra a Mantenimiento · ● ocurre en Mantenimiento · → sale de Mantenimiento hacia SNS · ✗ fallo con reintento del outbox.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -350,6 +350,24 @@
           "legendFormat": "← SQS incidente ignorado (menor / duplicado)"
         },
         {
+          "refId": "F",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({service=\"maintenance\"} |= \"asignado a la orden\" [1m]))",
+          "legendFormat": "● técnico asignado a una orden (nueva o reasignada)"
+        },
+        {
+          "refId": "G",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({service=\"maintenance\"} |= \"actualizada a\" [1m]))",
+          "legendFormat": "● cambio de estado de una orden"
+        },
+        {
           "refId": "C",
           "datasource": {
             "type": "loki",
@@ -357,15 +375,6 @@
           },
           "expr": "sum by (event_type) (count_over_time({service=\"maintenance\"} |= \"Outbox message\" |= \"SENT\" | regexp `Outbox message [0-9a-f-]+ \\((?P<event_type>[^)]+)\\) SENT` [1m]))",
           "legendFormat": "→ {{event_type}}"
-        },
-        {
-          "refId": "D",
-          "datasource": {
-            "type": "loki",
-            "uid": "loki"
-          },
-          "expr": "sum(count_over_time({service=\"vehicles-mock\"} |~ \"PUT /vehicles/[0-9a-fA-F-]+/status\" [1m]))",
-          "legendFormat": "→ HTTP PUT /vehicles/{id}/status recibido por Vehículos"
         },
         {
           "refId": "E",
@@ -455,8 +464,8 @@
     {
       "id": 26,
       "type": "logs",
-      "title": "Peticiones recibidas por MS Vehículos (mock)",
-      "description": "Llamadas HTTP de Mantenimiento que llegaron a MS Vehículos, sin la sonda de health. Detalle completo en http://localhost:8089/__admin/requests.",
+      "title": "Eventos publicados en SNS (topic y subject)",
+      "description": "Cada evento que el relay del outbox entregó a SNS: id del evento, topic y subject (mantenimiento.tecnico.asignado, mantenimiento.finalizado, ...). Los consumidores (Vehículos, Notificaciones) se suscriben a ese topic.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -474,7 +483,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{service=\"vehicles-mock\"} |~ \"(GET|PUT) /vehicles\" !~ \"page=0&size=1$\"",
+          "expr": "{service=\"maintenance\"} |= \"published to SNS\" | json | line_format \"{{.message}}\"",
           "legendFormat": ""
         }
       ],
@@ -482,7 +491,7 @@
         "showTime": true,
         "wrapLogMessage": true,
         "sortOrder": "Descending",
-        "enableLogDetails": false,
+        "enableLogDetails": true,
         "dedupStrategy": "none"
       }
     },
