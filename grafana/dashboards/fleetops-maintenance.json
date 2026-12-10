@@ -8,9 +8,9 @@
   "timezone": "browser",
   "schemaVersion": 39,
   "version": 1,
-  "refresh": "30s",
+  "refresh": "10s",
   "time": {
-    "from": "now-1h",
+    "from": "now-30m",
     "to": "now"
   },
   "templating": {
@@ -251,6 +251,242 @@
       }
     },
     {
+      "id": 22,
+      "type": "row",
+      "title": "Eventos e integración (SNS / SQS / MS Vehículos)",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 5
+      }
+    },
+    {
+      "id": 23,
+      "type": "stat",
+      "title": "Eventos publicados en SNS (rango del dashboard)",
+      "description": "Mensajes del outbox entregados: eventos de dominio publicados en SNS y bloqueos de vehículo (VEHICLE_CALL) reintentados por HTTP. Fuente: logs del relay del outbox.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 0,
+        "y": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum by (event_type) (count_over_time({service=\"maintenance\"} |= \"Outbox message\" |= \"SENT\" | regexp `Outbox message [0-9a-f-]+ \\((?P<event_type>[^)]+)\\) SENT` [$__range]))",
+          "legendFormat": "{{event_type}}",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "0"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "auto",
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 24,
+      "type": "timeseries",
+      "title": "Mensajes entre servicios por minuto",
+      "description": "← entra a Mantenimiento · → sale de Mantenimiento · ✗ fallo con reintento del outbox.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 16,
+        "x": 8,
+        "y": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({service=\"maintenance\"} |= \"Orden correctiva\" |= \"creada para incidente_id\" [1m]))",
+          "legendFormat": "← SQS incidente → orden correctiva"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({service=\"maintenance\"} |~ \"Incidente menor ignorado|Evento duplicado ignorado\" [1m]))",
+          "legendFormat": "← SQS incidente ignorado (menor / duplicado)"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum by (event_type) (count_over_time({service=\"maintenance\"} |= \"Outbox message\" |= \"SENT\" | regexp `Outbox message [0-9a-f-]+ \\((?P<event_type>[^)]+)\\) SENT` [1m]))",
+          "legendFormat": "→ {{event_type}}"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({service=\"vehicles-mock\"} |~ \"PUT /vehicles/[0-9a-fA-F-]+/status\" [1m]))",
+          "legendFormat": "→ HTTP PUT /vehicles/{id}/status recibido por Vehículos"
+        },
+        {
+          "refId": "E",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({service=\"maintenance\"} |= \"no se pudo publicar\" [1m]))",
+          "legendFormat": "✗ outbox: fallo, queda para reintento"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "✗ outbox: fallo, queda para reintento"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 25,
+      "type": "logs",
+      "title": "Flujo de eventos en Mantenimiento",
+      "description": "Solo las líneas del recorrido de los eventos: incidente recibido, orden creada, técnico asignado, cambio de estado, outbox y publicación en SNS.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 14,
+        "x": 0,
+        "y": 13
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "{service=\"maintenance\"} |~ \"incidente|Incidente|Orden correctiva|asignado a la orden|actualizada a|Avance .* registrado|Outbox|outbox|published to SNS|Bloqueo|bloquear\" | json | line_format \"{{.message}}\"",
+          "legendFormat": ""
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true,
+        "dedupStrategy": "none"
+      }
+    },
+    {
+      "id": 26,
+      "type": "logs",
+      "title": "Peticiones recibidas por MS Vehículos (mock)",
+      "description": "Llamadas HTTP de Mantenimiento que llegaron a MS Vehículos, sin la sonda de health. Detalle completo en http://localhost:8089/__admin/requests.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 10,
+        "x": 14,
+        "y": 13
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "{service=\"vehicles-mock\"} |~ \"(GET|PUT) /vehicles\" !~ \"page=0&size=1$\"",
+          "legendFormat": ""
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": false,
+        "dedupStrategy": "none"
+      }
+    },
+    {
       "id": 5,
       "type": "row",
       "title": "API",
@@ -259,7 +495,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 5
+        "y": 22
       },
       "panels": []
     },
@@ -269,7 +505,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 6
+        "y": 23
       },
       "datasource": {
         "type": "prometheus",
@@ -314,7 +550,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 6
+        "y": 23
       },
       "datasource": {
         "type": "prometheus",
@@ -359,7 +595,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 6
+        "y": 23
       },
       "datasource": {
         "type": "prometheus",
@@ -407,7 +643,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 14
+        "y": 31
       },
       "panels": []
     },
@@ -417,7 +653,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 15
+        "y": 32
       },
       "datasource": {
         "type": "prometheus",
@@ -489,7 +725,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 15
+        "y": 32
       },
       "datasource": {
         "type": "prometheus",
@@ -546,7 +782,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 23
+        "y": 40
       },
       "panels": []
     },
@@ -556,7 +792,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 24
+        "y": 41
       },
       "datasource": {
         "type": "prometheus",
@@ -601,7 +837,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 24
+        "y": 41
       },
       "datasource": {
         "type": "prometheus",
@@ -649,7 +885,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 32
+        "y": 49
       },
       "panels": []
     },
@@ -659,7 +895,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 33
+        "y": 50
       },
       "datasource": {
         "type": "prometheus",
@@ -713,7 +949,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 33
+        "y": 50
       },
       "datasource": {
         "type": "prometheus",
@@ -776,7 +1012,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 33
+        "y": 50
       },
       "datasource": {
         "type": "prometheus",
@@ -824,7 +1060,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 41
+        "y": 58
       },
       "panels": []
     },
@@ -834,7 +1070,7 @@
         "h": 6,
         "w": 24,
         "x": 0,
-        "y": 42
+        "y": 59
       },
       "datasource": {
         "type": "loki",
@@ -879,7 +1115,7 @@
         "h": 14,
         "w": 24,
         "x": 0,
-        "y": 48
+        "y": 65
       },
       "datasource": {
         "type": "loki",

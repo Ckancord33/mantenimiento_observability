@@ -4,11 +4,13 @@
 #
 # - Microservicio de Mantenimiento (desde ../grupo_03_mantenimiento) con PostgreSQL local.
 # - Mock de MS Vehiculos (WireMock) para ver el componente "vehicles" UP y poder apagarlo.
-# - LocalStack: topic SNS FIFO + cola SQS FIFO (igual que con MS Vehiculos) para ver los eventos.
+# - LocalStack: topic de MS Incidentes -> cola de entrada (con DLQ) y topic SNS FIFO de Mantenimiento
+#   -> una cola por consumidor (Vehiculos, Notificaciones, Cognito) filtrada por event_type.
 # - Loki + Alloy (el mismo stack de ec2/) recolectando los logs de los contenedores.
 # - Prometheus y Grafana leyendo todo por la red interna de Docker.
 #
 # Grafana: http://localhost:13000 (sin login, abre directo el dashboard).
+# Guion de demo de eventos: demo/demo.ps1 (ver demo/README.md).
 name: fleetops-local
 
 include:
@@ -28,15 +30,21 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/fleetops_maintenance
       SPRING_DATASOURCE_USERNAME: fleetops
       SPRING_DATASOURCE_PASSWORD: fleetops
-      # Eventos (HU-08) hacia LocalStack, no hacia AWS real. SQS sigue apagado (no hay cola de incidentes).
+      # Eventos hacia LocalStack, no hacia AWS real: publica en SNS (HU-08) y consume incidentes de SQS (HU-04).
       AWS_SNS_ENABLED: "true"
-      AWS_SQS_ENABLED: "false"
+      AWS_SQS_ENABLED: "true"
+      AWS_SQS_INCIDENT_QUEUE: fleetops-maintenance-incidents
       AWS_REGION: us-east-2
       AWS_SNS_TOPIC_ARN: arn:aws:sns:us-east-2:000000000000:fleetops-maintenance-events.fifo
       SPRING_CLOUD_AWS_ENDPOINT: http://localstack:4566
       SPRING_CLOUD_AWS_CREDENTIALS_ACCESS_KEY: test
       SPRING_CLOUD_AWS_CREDENTIALS_SECRET_KEY: test
       VEHICLES_SERVICE_URL: http://vehicles-mock:8080
+      # Tokens de Cognito: mismo User Pool de FleetOps salvo que se indique otro.
+      COGNITO_ISSUER_URI: ${COGNITO_ISSUER_URI:-https://cognito-idp.us-east-1.amazonaws.com/us-east-1_dQAlPTB23}
+      # SOLO LOCAL: tecnico con el que actua un token de tecnico sin custom:technician_id.
+      # El guion de demo crea este tecnico en la base local.
+      DEV_FALLBACK_TECHNICIAN_ID: ${DEV_FALLBACK_TECHNICIAN_ID:-11111111-1111-4111-8111-111111111111}
     depends_on:
       postgres:
         condition: service_healthy
@@ -68,15 +76,20 @@ services:
     volumes:
       - ./local/localstack/init-aws.sh:/etc/localstack/init/ready.d/init-aws.sh:ro
     healthcheck:
-      test: ["CMD", "bash", "-c", "awslocal sqs get-queue-url --queue-name vehicles-maintenance.fifo --region us-east-2"]
+      # La ultima cola que crea el script de init: si existe, la topologia esta completa.
+      test: ["CMD", "bash", "-c", "awslocal sqs get-queue-url --queue-name identity-technicians.fifo --region us-east-2"]
       interval: 5s
       timeout: 5s
       retries: 30
 
-  # Simula GET /vehicles de MS Vehiculos. Apagalo para ver "vehicles" en DOWN.
+  # Simula MS Vehiculos. Apagalo para ver "vehicles" en DOWN.
+  # --verbose escribe cada peticion recibida en el log: Loki la muestra en el dashboard.
+  # http://localhost:8089/__admin/requests lista las peticiones que hizo Mantenimiento.
   vehicles-mock:
     image: wiremock/wiremock:3.13.1
-    command: ["--global-response-templating", "--disable-banner"]
+    command: ["--global-response-templating", "--disable-banner", "--verbose"]
+    ports:
+      - "8089:8080"
     volumes:
       - ./local/wiremock/mappings:/home/wiremock/mappings:ro
 

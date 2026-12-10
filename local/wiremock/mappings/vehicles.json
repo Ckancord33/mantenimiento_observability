@@ -1,33 +1,149 @@
 {
   "mappings": [
     {
-      "name": "Listado paginado de vehiculos (sonda de health y scheduler)",
-      "request": { "method": "GET", "urlPath": "/vehicles" },
+      "name": "Flota activa (scheduler preventivo HU-02 y sonda de health): tres vehiculos de demo",
+      "request": {
+        "method": "GET",
+        "urlPath": "/vehicles"
+      },
       "response": {
         "status": 200,
-        "headers": { "Content-Type": "application/json" },
-        "jsonBody": { "content": [], "page": 0, "size": 1, "total": 0 }
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "content": [
+            {
+              "id": "22222222-2222-4222-8222-222222222222",
+              "plate": "ABC123",
+              "status": "ACTIVE",
+              "vehicle_type": "CAMIONETA",
+              "odometer_km": 42000,
+              "deleted": false
+            },
+            {
+              "id": "33333333-3333-4333-8333-333333333333",
+              "plate": "XYZ789",
+              "status": "ACTIVE",
+              "vehicle_type": "CARGA_PESADA",
+              "odometer_km": 128500,
+              "deleted": false
+            },
+            {
+              "id": "44444444-4444-4444-8444-444444444444",
+              "plate": "PRV001",
+              "status": "ACTIVE",
+              "vehicle_type": "AUTOMOVIL",
+              "odometer_km": 61000,
+              "deleted": false
+            }
+          ],
+          "page": 0,
+          "size": 100,
+          "total": 3
+        }
       }
     },
     {
-      "name": "Detalle de un vehiculo (crear orden manual, HU-03): cualquier UUID existe",
-      "request": { "method": "GET", "urlPathPattern": "/vehicles/[0-9a-fA-F-]{36}" },
+      "name": "Detalle del vehiculo de demo ABC123",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "urlPath": "/vehicles/22222222-2222-4222-8222-222222222222"
+      },
       "response": {
         "status": 200,
-        "headers": { "Content-Type": "application/json" },
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "22222222-2222-4222-8222-222222222222",
+          "plate": "ABC123",
+          "status": "ACTIVE",
+          "vehicle_type": "CAMIONETA",
+          "odometer_km": 42000,
+          "deleted": false
+        }
+      }
+    },
+    {
+      "name": "Detalle del vehiculo de demo XYZ789",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "urlPath": "/vehicles/33333333-3333-4333-8333-333333333333"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "33333333-3333-4333-8333-333333333333",
+          "plate": "XYZ789",
+          "status": "ACTIVE",
+          "vehicle_type": "CARGA_PESADA",
+          "odometer_km": 128500,
+          "deleted": false
+        }
+      }
+    },
+    {
+      "name": "Detalle del vehiculo de demo PRV001 (reservado para la inspeccion preventiva)",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "urlPath": "/vehicles/44444444-4444-4444-8444-444444444444"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "44444444-4444-4444-8444-444444444444",
+          "plate": "PRV001",
+          "status": "ACTIVE",
+          "vehicle_type": "AUTOMOVIL",
+          "odometer_km": 61000,
+          "deleted": false
+        }
+      }
+    },
+    {
+      "name": "Detalle de cualquier otro vehiculo (orden manual HU-03): existe con placa generica",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPathPattern": "/vehicles/[0-9a-fA-F-]{36}"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
         "jsonBody": {
           "id": "{{request.pathSegments.[1]}}",
+          "plate": "DEMO01",
           "status": "ACTIVE",
-          "vehicleType": "CAMIONETA",
-          "odometerKm": 42000
+          "vehicle_type": "AUTOMOVIL",
+          "odometer_km": 15000,
+          "deleted": false
         },
-        "transformers": ["response-template"]
+        "transformers": [
+          "response-template"
+        ]
       }
     },
     {
-      "name": "Cambio de estado del vehiculo (bloqueo al crear la orden)",
-      "request": { "method": "PUT", "urlPathPattern": "/vehicles/[0-9a-fA-F-]{36}/status" },
-      "response": { "status": 204 }
+      "name": "Cambio de estado del vehiculo (bloqueo IN_MAINTENANCE al crear la orden)",
+      "request": {
+        "method": "PUT",
+        "urlPathPattern": "/vehicles/[0-9a-fA-F-]{36}/status"
+      },
+      "response": {
+        "status": 204
+      }
     }
   ]
 }

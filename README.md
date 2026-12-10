@@ -51,38 +51,19 @@ docker compose -f docker-compose.local.yml stop postgres        # "db" pasa a DO
 docker compose -f docker-compose.local.yml start postgres
 ```
 
-### Ver el evento de mantenimiento finalizado (HU-08)
+### Ver los eventos y la integración con los demás microservicios
 
-LocalStack emula SNS y SQS: al arrancar crea el topic `fleetops-maintenance-events.fifo` y la cola
-`vehicles-maintenance.fifo` suscrita con raw delivery (lo mismo que tiene MS Vehículos). El
-servicio publica ahí en vez de en AWS real.
+LocalStack emula SNS y SQS con la misma topología que en AWS: el topic de MS Incidentes con la cola de
+entrada de Mantenimiento (y su DLQ), y el topic FIFO `fleetops-maintenance-events.fifo` con una cola por
+consumidor (Vehículos, Notificaciones y Cognito) filtrada por `event_type`. El mock de MS Vehículos
+registra cada petición en `http://localhost:8089/__admin/requests` y en Loki.
 
-1. Crear un técnico (todavía no hay endpoint para técnicos):
+El guion `demo/demo.ps1` recorre los flujos acto por acto (incidente, ciclo de la orden, caídas de SNS
+y de Vehículos, inspección preventiva y alta de técnico). Instrucciones en [`demo/README.md`](demo/README.md).
+La API exige un ID token de Cognito; `.\demo\demo.ps1 -Acto tokens` lo obtiene.
 
-```bash
-docker compose -f docker-compose.local.yml exec postgres psql -U fleetops -d fleetops_maintenance -c "INSERT INTO technician (id, email, name) VALUES ('11111111-1111-4111-8111-111111111111', 'tecnico@fleetops.local', 'Tecnico Local')"
-```
-
-2. Crear una orden, asignar el técnico, iniciarla y completarla (o hacerlo desde Swagger):
-
-```bash
-ORDER=$(curl -s -X POST localhost:8083/maintenance -H 'Content-Type: application/json' \
-  -d '{"vehiculo_id":"22222222-2222-4222-8222-222222222222","tipo_mantenimiento":"PREVENTIVO","descripcion":"Cambio de aceite y filtros","taller_asignado":"Taller Central"}' \
-  | sed 's/.*"orden_id":"\([^"]*\)".*/\1/')
-curl -s -X PUT localhost:8083/maintenance/$ORDER/technician -H 'Content-Type: application/json' -d '{"tecnico_id":"11111111-1111-4111-8111-111111111111"}'
-curl -s -X PUT localhost:8083/maintenance/$ORDER/status -H 'Content-Type: application/json' -d '{"estado":"EN_PROCESO"}'
-curl -s -X PUT localhost:8083/maintenance/$ORDER/status -H 'Content-Type: application/json' -d '{"estado":"COMPLETADO"}'
-```
-
-3. A los ~5 s el relay del outbox lo publica. Leer la cola como lo haría MS Vehículos:
-
-```bash
-docker compose -f docker-compose.local.yml exec localstack awslocal sqs receive-message --region us-east-2 \
-  --queue-url http://localhost:4566/000000000000/vehicles-maintenance.fifo \
-  --attribute-names All --message-attribute-names All
-```
-
-En Grafana (Explore → Loki) se ve con `{service="maintenance"} |= "Outbox message"`.
+En Grafana, la fila **Eventos e integración** muestra los mensajes entre servicios; en *Explore → Loki*:
+`{service="maintenance"} |= "Outbox message"`.
 
 Los paneles de API usan `rate()`: necesitan tráfico sostenido (al menos un par de scrapes de 15 s)
 para mostrar datos. Si editás el JSON del dashboard, reiniciá Grafana para que lo tome:
